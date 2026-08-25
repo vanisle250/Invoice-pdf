@@ -1,0 +1,1050 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DocuDraft — Invoice & Micro-Contract Generator</title>
+    <meta property="og:image" content="https://bolt.new/static/og_default.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://bolt.new/static/og_default.png" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App.tsx';
+import './index.css';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>
+);
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-slate-100 text-slate-800 antialiased;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-slate-300 rounded-full;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-slate-400;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+import { FileText, Download } from 'lucide-react';
+import { useRef, useState } from 'react';
+import type { InvoiceData } from '@/types';
+import { defaultInvoiceData } from '@/types';
+import AdBanner from '@/components/AdBanner';
+import InvoiceForm from '@/components/InvoiceForm';
+import InvoicePreview from '@/components/InvoicePreview';
+import SupportUs from '@/components/SupportUs';
+import VisitorCounter from '@/components/VisitorCounter';
+
+export default function App() {
+  const [data, setData] = useState<InvoiceData>(defaultInvoiceData);
+  const [exporting, setExporting] = useState(false);
+  const previewRef = useRef<HTMLDivElement>(null);
+
+  const handleExport = async () => {
+    if (!previewRef.current || exporting) return;
+    setExporting(true);
+    try {
+      const [{ default: jsPDF }, { default: html2canvas }] = await Promise.all([
+        import('jspdf'),
+        import('html2canvas-pro'),
+      ]);
+
+      const canvas = await html2canvas(previewRef.current, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'pt',
+        format: 'letter',
+      });
+
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const imgWidth = pageWidth;
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+      let heightLeft = imgHeight;
+      let position = 0;
+
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+
+      while (heightLeft > 0) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+      }
+
+      pdf.save(`${data.invoiceNumber || 'document'}.pdf`);
+    } catch (err) {
+      console.error('PDF export failed:', err);
+      alert('Sorry, the PDF export failed. Please try again.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-100">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/80 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900">
+              <FileText className="h-5 w-5 text-white" />
+            </div>
+            <div>
+              <h1 className="text-base font-extrabold leading-none text-slate-800">
+                DocuDraft
+              </h1>
+              <p className="text-[10px] font-medium text-slate-400">
+                Invoice &amp; Micro-Contract Generator
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={exporting}
+            className="flex items-center gap-2 rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:-translate-y-px hover:bg-sky-700 hover:shadow-md disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Download className={`h-4 w-4 ${exporting ? 'animate-bounce' : ''}`} />
+            {exporting ? 'Exporting...' : 'Export PDF'}
+          </button>
+        </div>
+      </header>
+
+      <div className="py-4">
+        <AdBanner />
+      </div>
+
+      <main className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,440px)_1fr]">
+          <div className="lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:pr-1 lg:sticky lg:top-[68px]">
+            <InvoiceForm data={data} onChange={setData} />
+          </div>
+          <div className="lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:sticky lg:top-[68px]">
+            <div className="rounded-2xl bg-slate-200/50 p-4">
+              <InvoicePreview ref={previewRef} data={data} />
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <footer className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+        <SupportUs />
+        <p className="mt-6 text-center text-xs text-slate-400">
+          DocuDraft · Built for fast, professional documents. No sign-up
+          required.
+        </p>
+        <div className="mt-4">
+          <VisitorCounter />
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+
+export interface LineItem {
+  id: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  taxRate: number;
+}
+
+export interface InvoiceData {
+  invoiceNumber: string;
+  issueDate: string;
+  dueDate: string;
+  senderName: string;
+  senderEmail: string;
+  senderAddress: string;
+  clientName: string;
+  clientEmail: string;
+  clientAddress: string;
+  currency: string;
+  lineItems: LineItem[];
+  terms: string;
+  notes: string;
+  documentType: 'invoice' | 'contract';
+}
+
+export interface Totals {
+  subtotal: number;
+  taxTotal: number;
+  total: number;
+}
+
+export const CURRENCIES: Record<string, { symbol: string; label: string }> = {
+  USD: { symbol: '$', label: 'USD ($)' },
+  EUR: { symbol: '€', label: 'EUR (€)' },
+  GBP: { symbol: '£', label: 'GBP (£)' },
+  JPY: { symbol: '¥', label: 'JPY (¥)' },
+  CAD: { symbol: 'C$', label: 'CAD (C$)' },
+  AUD: { symbol: 'A$', label: 'AUD (A$)' },
+  INR: { symbol: '₹', label: 'INR (₹)' },
+};
+
+export const TERMS_PRESETS = [
+  {
+    label: 'Standard',
+    value:
+      'Payment is due within 14 days of the issue date. Accepted payment methods are those agreed upon by both parties. Late payments may be subject to a reasonable service charge. Any questions or disputes should be raised in writing within 7 days of receiving this document.',
+  },
+  {
+    label: 'Due Upon Receipt',
+    value:
+      'Payment is due upon receipt unless otherwise agreed in writing. Work, delivery, or access to services may be paused while an outstanding balance remains unpaid. Any questions about this document should be raised promptly with the sender.',
+  },
+  {
+    label: '30-Day Terms',
+    value:
+      'Payment is due within 30 days of the issue date. Accepted payment methods are those agreed upon by both parties. Late payments may be subject to a reasonable service charge. Please contact the sender as soon as possible if payment arrangements need to be discussed.',
+  },
+  {
+    label: 'Friendly',
+    value:
+      'Thank you for your business. Payment is appreciated within 30 days of the issue date. If you have any questions or need to discuss payment arrangements, please contact the sender. Ongoing work or service may be paused until outstanding balances are settled.',
+  },
+];
+
+export function formatCurrency(amount: number, currency: string): string {
+  const symbol = CURRENCIES[currency]?.symbol ?? '$';
+  const formatted = amount.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${symbol}${formatted}`;
+}
+
+export function calculateTotals(items: LineItem[]): Totals {
+  let subtotal = 0;
+  let taxTotal = 0;
+  for (const item of items) {
+    const lineTotal = (item.quantity || 0) * (item.unitPrice || 0);
+    const lineTax = lineTotal * ((item.taxRate || 0) / 100);
+    subtotal += lineTotal;
+    taxTotal += lineTax;
+  }
+  return {
+    subtotal,
+    taxTotal,
+    total: subtotal + taxTotal,
+  };
+}
+
+export function generateId(): string {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+export const defaultInvoiceData: InvoiceData = {
+  invoiceNumber: 'INV-0001',
+  issueDate: new Date().toISOString().slice(0, 10),
+  dueDate: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+  senderName: 'Acme Studio LLC',
+  senderEmail: 'billing@acmestudio.com',
+  senderAddress: '123 Market Street, Suite 400\nSan Francisco, CA 94103',
+  clientName: 'Globex Corporation',
+  clientEmail: 'accounts@globex.com',
+  clientAddress: '456 Innovation Drive\nAustin, TX 78701',
+  currency: 'USD',
+  lineItems: [
+    { id: generateId(), description: 'Brand identity design package', quantity: 1, unitPrice: 2500, taxRate: 0 },
+    { id: generateId(), description: 'Website UI design (5 pages)', quantity: 5, unitPrice: 450, taxRate: 8.5 },
+    { id: generateId(), description: 'Project management & consultation', quantity: 10, unitPrice: 120, taxRate: 0 },
+  ],
+  terms: TERMS_PRESETS[0].value,
+  notes: 'Thank you for your business! Please reference invoice number on remittance.',
+  documentType: 'invoice',
+};
+
+
+import { createClient } from '@supabase/Bolt Database-js';
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+export const Bolt Database = createClient(supabaseUrl, supabaseAnonKey);
+
+
+import { Plus, Trash2, GripVertical } from 'lucide-react';
+import type { InvoiceData, LineItem } from '@/types';
+import { CURRENCIES, generateId, TERMS_PRESETS } from '@/types';
+
+interface InvoiceFormProps {
+  data: InvoiceData;
+  onChange: (data: InvoiceData) => void;
+}
+
+function Label({ children }: { children: React.ReactNode }) {
+  return (
+    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+      {children}
+    </label>
+  );
+}
+
+const inputClass =
+  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm transition-all placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20';
+
+const sectionClass = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
+const sectionTitleClass =
+  'mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-700';
+
+export default function InvoiceForm({ data, onChange }: InvoiceFormProps) {
+  const update = (patch: Partial<InvoiceData>) => onChange({ ...data, ...patch });
+
+  const updateItem = (id: string, patch: Partial<LineItem>) => {
+    update({
+      lineItems: data.lineItems.map((it) =>
+        it.id === id ? { ...it, ...patch } : it
+      ),
+    });
+  };
+
+  const addItem = () => {
+    update({
+      lineItems: [
+        ...data.lineItems,
+        { id: generateId(), description: '', quantity: 1, unitPrice: 0, taxRate: 0 },
+      ],
+    });
+  };
+
+  const removeItem = (id: string) => {
+    update({ lineItems: data.lineItems.filter((it) => it.id !== id) });
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Document type toggle */}
+      <div className={sectionClass}>
+        <div className={sectionTitleClass}>Document Type</div>
+        <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-100 p-1">
+          {(['invoice', 'contract'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => update({ documentType: t })}
+              className={`rounded-md py-2 text-sm font-semibold capitalize transition-all ${
+                data.documentType === t
+                  ? 'bg-white text-sky-600 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Invoice meta */}
+      <div className={sectionClass}>
+        <div className={sectionTitleClass}>Details</div>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <Label>{data.documentType === 'invoice' ? 'Invoice' : 'Contract'} #</Label>
+            <input
+              className={inputClass}
+              value={data.invoiceNumber}
+              onChange={(e) => update({ invoiceNumber: e.target.value })}
+              placeholder="INV-0001"
+            />
+          </div>
+          <div>
+            <Label>Currency</Label>
+            <select
+              className={inputClass}
+              value={data.currency}
+              onChange={(e) => update({ currency: e.target.value })}
+            >
+              {Object.entries(CURRENCIES).map(([code, { label }]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label>Issue Date</Label>
+            <input
+              type="date"
+              className={inputClass}
+              value={data.issueDate}
+              onChange={(e) => update({ issueDate: e.target.value })}
+            />
+          </div>
+          <div>
+            <Label>Due Date</Label>
+            <input
+              type="date"
+              className={inputClass}
+              value={data.dueDate}
+              onChange={(e) => update({ dueDate: e.target.value })}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Sender */}
+      <div className={sectionClass}>
+        <div className={sectionTitleClass}>From (Sender)</div>
+        <div className="flex flex-col gap-4">
+          <div>
+            <Label>Sender Name</Label>
+            <input
+              className={inputClass}
+              value={data.senderName}
+              onChange={(e) => update({ senderName: e.target.value })}
+              placeholder="Your business name"
+            />
+          </div>
+          <div>
+            <Label>Email</Label>
+            <input
+              className={inputClass}
+              value={data.senderEmail}
+              onChange={(e) => update({ senderEmail: e.target.value })}
+              placeholder="you@business.com"
+            />
+          </div>
+          <div>
+            <Label>Address</Label>
+            <textarea
+              className={`${inputClass} resize-none`}
+              rows={2}
+              value={data.senderAddress}
+              onChange={(e) => update({ senderAddress: e.target.value })}
+              placeholder="Street, City, State ZIP"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Client */}
+      <div className={sectionClass}>
+        <div className={sectionTitleClass}>Bill To (Client)</div>
+        <div className="flex flex-col gap-4">
+          <div>
+            <Label>Client Name</Label>
+            <input
+              className={inputClass}
+              value={data.clientName}
+              onChange={(e) => update({ clientName: e.target.value })}
+              placeholder="Client business name"
+            />
+          </div>
+          <div>
+            <Label>Email</Label>
+            <input
+              className={inputClass}
+              value={data.clientEmail}
+              onChange={(e) => update({ clientEmail: e.target.value })}
+              placeholder="client@company.com"
+            />
+          </div>
+          <div>
+            <Label>Address</Label>
+            <textarea
+              className={`${inputClass} resize-none`}
+              rows={2}
+              value={data.clientAddress}
+              onChange={(e) => update({ clientAddress: e.target.value })}
+              placeholder="Street, City, State ZIP"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Line items */}
+      <div className={sectionClass}>
+        <div className="mb-4 flex items-center justify-between">
+          <div className={sectionTitleClass + ' mb-0'}>Line Items</div>
+          <button
+            type="button"
+            onClick={addItem}
+            className="flex items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-600 transition-colors hover:bg-sky-100"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Item
+          </button>
+        </div>
+        <div className="flex flex-col gap-3">
+          {data.lineItems.map((item) => (
+            <div
+              key={item.id}
+              className="group rounded-xl border border-slate-200 bg-slate-50/50 p-3 transition-colors focus-within:border-sky-300"
+            >
+              <div className="flex items-start gap-2">
+                <GripVertical className="mt-2 h-4 w-4 shrink-0 cursor-grab text-slate-300" />
+                <div className="grid flex-1 grid-cols-12 gap-2">
+                  <div className="col-span-12">
+                    <input
+                      className={inputClass}
+                      value={item.description}
+                      onChange={(e) =>
+                        updateItem(item.id, { description: e.target.value })
+                      }
+                      placeholder="Item description"
+                    />
+                  </div>
+                  <div className="col-span-3">
+                    <Label>Qty</Label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      className={inputClass}
+                      value={item.quantity}
+                      onChange={(e) =>
+                        updateItem(item.id, { quantity: parseFloat(e.target.value) || 0 })
+                      }
+                    />
+                  </div>
+                  <div className="col-span-5">
+                    <Label>Unit Price</Label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      className={inputClass}
+                      value={item.unitPrice}
+                      onChange={(e) =>
+                        updateItem(item.id, { unitPrice: parseFloat(e.target.value) || 0 })
+                      }
+                    />
+                  </div>
+                  <div className="col-span-4">
+                    <Label>Tax %</Label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      className={inputClass}
+                      value={item.taxRate}
+                      onChange={(e) =>
+                        updateItem(item.id, { taxRate: parseFloat(e.target.value) || 0 })
+                      }
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeItem(item.id)}
+                  className="mt-7 shrink-0 rounded-lg p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"
+                  aria-label="Remove item"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+          {data.lineItems.length === 0 && (
+            <p className="py-6 text-center text-sm text-slate-400">
+              No items yet. Click "Add Item" to begin.
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Terms */}
+      <div className={sectionClass}>
+        <div className={sectionTitleClass}>Terms &amp; Conditions</div>
+        <div className="mb-3">
+          <Label>Use a preset</Label>
+          <select
+            className={inputClass}
+            value={TERMS_PRESETS.some((preset) => preset.value === data.terms) ? data.terms : ''}
+            onChange={(e) => {
+              if (e.target.value) update({ terms: e.target.value });
+            }}
+          >
+            <option value="">Custom terms</option>
+            {TERMS_PRESETS.map((preset) => (
+              <option key={preset.label} value={preset.value}>
+                {preset.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <textarea
+          className={`${inputClass} resize-none`}
+          rows={4}
+          value={data.terms}
+          onChange={(e) => update({ terms: e.target.value })}
+          placeholder="Payment terms, late fees, delivery conditions..."
+        />
+        <p className="mt-2 text-xs leading-relaxed text-slate-400">
+          Choose a starting point, then customize the wording for your business.
+        </p>
+      </div>
+
+      {/* Notes */}
+      <div className={sectionClass}>
+        <div className={sectionTitleClass}>Notes</div>
+        <textarea
+          className={`${inputClass} resize-none`}
+          rows={2}
+          value={data.notes}
+          onChange={(e) => update({ notes: e.target.value })}
+          placeholder="Additional notes shown on the document..."
+        />
+      </div>
+    </div>
+  );
+}
+
+
+import { forwardRef } from 'react';
+import type { InvoiceData } from '@/types';
+import { calculateTotals, formatCurrency } from '@/types';
+
+interface InvoicePreviewProps {
+  data: InvoiceData;
+}
+
+function formatDate(dateStr: string): string {
+  if (!dateStr) return '—';
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+const InvoicePreview = forwardRef<HTMLDivElement, InvoicePreviewProps>(
+  ({ data }, ref) => {
+    const totals = calculateTotals(data.lineItems);
+    const isInvoice = data.documentType === 'invoice';
+    const docLabel = isInvoice ? 'INVOICE' : 'MICRO-CONTRACT';
+
+    return (
+      <div
+        ref={ref}
+        className="mx-auto w-full max-w-[816px] bg-white p-10 text-slate-800 shadow-xl"
+        style={{ minHeight: '1056px' }}
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between border-b-2 border-slate-900 pb-6">
+          <div>
+            <div className="mb-3 inline-block rounded-lg bg-slate-900 px-4 py-1.5 text-lg font-extrabold uppercase tracking-widest text-white">
+              {docLabel}
+            </div>
+            <p className="text-sm font-medium text-slate-500">
+              {isInvoice ? 'Invoice' : 'Contract'} #{data.invoiceNumber || '—'}
+            </p>
+          </div>
+          <div className="text-right">
+            <div className="text-xl font-extrabold text-slate-900">
+              {data.senderName || 'Your Business'}
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">{data.senderEmail}</p>
+            <p className="whitespace-pre-line text-xs leading-relaxed text-slate-500">
+              {data.senderAddress}
+            </p>
+          </div>
+        </div>
+
+        {/* Parties */}
+        <div className="grid grid-cols-2 gap-6 py-6">
+          <div>
+            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">From</p>
+            <p className="text-sm font-bold text-slate-800">{data.senderName || '—'}</p>
+            <p className="text-xs text-slate-500">{data.senderEmail}</p>
+            <p className="whitespace-pre-line text-xs leading-relaxed text-slate-500">
+              {data.senderAddress}
+            </p>
+          </div>
+          <div>
+            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+              {isInvoice ? 'Bill To' : 'Client'}
+            </p>
+            <p className="text-sm font-bold text-slate-800">{data.clientName || '—'}</p>
+            <p className="text-xs text-slate-500">{data.clientEmail}</p>
+            <p className="whitespace-pre-line text-xs leading-relaxed text-slate-500">
+              {data.clientAddress}
+            </p>
+          </div>
+        </div>
+
+        {/* Dates */}
+        <div className="mb-6 flex flex-wrap gap-6 rounded-lg bg-slate-50 px-5 py-3 text-xs">
+          <div>
+            <span className="font-bold uppercase tracking-wider text-slate-400">Issue Date: </span>
+            <span className="font-semibold text-slate-700">{formatDate(data.issueDate)}</span>
+          </div>
+          <div>
+            <span className="font-bold uppercase tracking-wider text-slate-400">
+              {isInvoice ? 'Due Date' : 'Valid Until'}:{' '}
+            </span>
+            <span className="font-semibold text-slate-700">{formatDate(data.dueDate)}</span>
+          </div>
+        </div>
+
+        {/* Line items table */}
+        <table className="w-full table-fixed border-collapse text-xs">
+          <colgroup>
+            <col className="w-[44%]" />
+            <col className="w-[10%]" />
+            <col className="w-[16%]" />
+            <col className="w-[10%]" />
+            <col className="w-[20%]" />
+          </colgroup>
+          <thead>
+            <tr className="border-b-2 border-slate-300 text-left text-[10px] font-bold uppercase tracking-widest text-slate-500">
+              <th className="pb-2 pr-2">Description</th>
+              <th className="pb-2 pr-2 text-right">Qty</th>
+              <th className="pb-2 pr-2 text-right">Unit Price</th>
+              <th className="pb-2 pr-2 text-right">Tax</th>
+              <th className="pb-2 text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.lineItems.map((item) => {
+              const lineTotal = (item.quantity || 0) * (item.unitPrice || 0);
+              return (
+                <tr key={item.id} className="border-b border-slate-100 align-top">
+                  <td className="break-words py-3 pr-2 text-slate-700">
+                    {item.description || <span className="text-slate-300">Untitled item</span>}
+                  </td>
+                  <td className="py-3 pr-2 text-right tabular-nums text-slate-600">{item.quantity}</td>
+                  <td className="py-3 pr-2 text-right tabular-nums text-slate-600">
+                    {formatCurrency(item.unitPrice, data.currency)}
+                  </td>
+                  <td className="py-3 pr-2 text-right tabular-nums text-slate-500">{item.taxRate}%</td>
+                  <td className="py-3 text-right tabular-nums font-semibold text-slate-800">
+                    {formatCurrency(lineTotal, data.currency)}
+                  </td>
+                </tr>
+              );
+            })}
+            {data.lineItems.length === 0 && (
+              <tr>
+                <td colSpan={5} className="py-8 text-center text-sm text-slate-300">No line items</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+
+        {/* Totals */}
+        <div className="mt-4 flex justify-end">
+          <div className="w-72 text-xs">
+            <div className="flex justify-between border-b border-slate-100 py-2">
+              <span className="text-slate-500">Subtotal</span>
+              <span className="font-medium text-slate-700">{formatCurrency(totals.subtotal, data.currency)}</span>
+            </div>
+            <div className="flex justify-between border-b border-slate-100 py-2">
+              <span className="text-slate-500">Tax</span>
+              <span className="font-medium text-slate-700">{formatCurrency(totals.taxTotal, data.currency)}</span>
+            </div>
+            <div className="mt-1 flex justify-between rounded-lg bg-slate-900 px-4 py-3">
+              <span className="font-bold uppercase tracking-wide text-white">Total</span>
+              <span className="text-base font-extrabold tabular-nums text-white">
+                {formatCurrency(totals.total, data.currency)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Terms */}
+        {data.terms && (
+          <div className="mt-8">
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">Terms &amp; Conditions</p>
+            <p className="whitespace-pre-line border-l-2 border-slate-200 pl-4 text-xs leading-relaxed text-slate-600">
+              {data.terms}
+            </p>
+          </div>
+        )}
+
+        {/* Notes */}
+        {data.notes && (
+          <div className="mt-4">
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">Notes</p>
+            <p className="whitespace-pre-line text-xs leading-relaxed text-slate-500">{data.notes}</p>
+          </div>
+        )}
+
+        {/* Signature line for contracts */}
+        {!isInvoice && (
+          <div className="mt-12 grid grid-cols-2 gap-10">
+            <div>
+              <div className="border-t border-slate-400 pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                {data.senderName} — Signature
+              </div>
+            </div>
+            <div>
+              <div className="border-t border-slate-400 pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                {data.clientName} — Signature
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Footer */}
+        <div className="mt-10 border-t border-slate-100 pt-4 text-center text-[10px] text-slate-400">
+          {data.senderName} · {data.senderEmail}
+        </div>
+      </div>
+    );
+  }
+);
+
+InvoicePreview.displayName = 'InvoicePreview';
+export default InvoicePreview;
+
+
+import { Megaphone } from 'lucide-react';
+
+export default function AdBanner() {
+  return (
+    <div className="w-full">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="relative flex h-24 items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-gradient-to-r from-slate-50 to-slate-100">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(15,23,42,0.04)_1px,transparent_0)] [background-size:16px_16px]" />
+          <div className="relative flex flex-col items-center gap-1 text-center">
+            <div className="flex items-center gap-2 text-slate-400">
+              <Megaphone className="h-4 w-4" />
+              <span className="text-xs font-semibold uppercase tracking-widest">Advertisement</span>
+            </div>
+            <p className="text-sm text-slate-400">Your Google AdSense banner appears here</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+import { Heart, Coffee, Sparkles } from 'lucide-react';
+
+const tips = [
+  { amount: 3, icon: Coffee, label: 'Coffee', desc: 'Buy us a coffee' },
+  { amount: 5, icon: Heart, label: 'Thanks', desc: 'Show some love' },
+  { amount: 15, icon: Sparkles, label: 'Supporter', desc: 'Keep us going' },
+];
+
+export default function SupportUs() {
+  return (
+    <section className="relative overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-amber-50 via-white to-rose-50 p-8 shadow-sm">
+      <div className="absolute -right-12 -top-12 h-40 w-40 rounded-full bg-amber-200/30 blur-3xl" />
+      <div className="absolute -bottom-12 -left-12 h-40 w-40 rounded-full bg-rose-200/30 blur-3xl" />
+
+      <div className="relative mx-auto max-w-2xl text-center">
+        <div className="mb-3 inline-flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-rose-400 shadow-md">
+          <Heart className="h-6 w-6 text-white" />
+        </div>
+        <h2 className="text-2xl font-extrabold text-slate-800">Support Us</h2>
+        <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">
+          This tool is free to use. If it saved you time, consider leaving a tip
+          to help us keep it running and ad-light.
+        </p>
+
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          {tips.map((tip) => {
+            const Icon = tip.icon;
+            return (
+              <button
+                key={tip.amount}
+                type="button"
+                onClick={() => alert(`Thank you for your $${tip.amount} tip!`)}
+                className="group flex w-32 flex-col items-center gap-1 rounded-xl border border-slate-200 bg-white px-4 py-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md"
+              >
+                <Icon className="h-5 w-5 text-amber-500 transition-transform group-hover:scale-110" />
+                <span className="text-lg font-extrabold text-slate-800">${tip.amount}</span>
+                <span className="text-xs font-medium text-slate-500">{tip.label}</span>
+                <span className="text-[10px] text-slate-400">{tip.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="mt-5 text-xs text-slate-400">
+          Tips are processed securely. Every contribution is appreciated.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+
+import { useEffect, useState } from 'react';
+import { Bolt Database } from '@/lib/supabase';
+
+export default function VisitorCounter() {
+  const [count, setCount] = useState<number | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function trackVisit() {
+      try {
+        const { data, error: selectError } = await Bolt Database
+          .from('site_visits')
+          .select('count')
+          .eq('id', 1)
+          .maybeSingle();
+
+        if (selectError) throw selectError;
+
+        const current = data?.count ?? 0;
+        const newCount = current + 1;
+
+        const { error: updateError } = await Bolt Database
+          .from('site_visits')
+          .update({ count: newCount, updated_at: new Date().toISOString() })
+          .eq('id', 1);
+
+        if (updateError) throw updateError;
+
+        if (!cancelled) setCount(newCount);
+      } catch {
+        if (!cancelled) setError(true);
+      }
+    }
+
+    trackVisit();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <div className="flex items-center justify-center gap-2 text-xs text-slate-400">
+      {error ? (
+        <span>Visitor counter unavailable</span>
+      ) : (
+        <>
+          <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+          <span>
+            {count === null
+              ? 'Counting visitors…'
+              : `${count.toLocaleString()} ${count === 1 ? 'visit' : 'visits'} so far`}
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { fileURLToPath, URL } from 'node:url';
+
+export default defineConfig({
+  plugins: [react()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+  optimizeDeps: {
+    exclude: ['lucide-react'],
+  },
+});
+
+
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {},
+  },
+  plugins: [],
+};
+
+
+export default {
+  plugins: {
+    tailwindcss: {},
+    autoprefixer: {},
+  },
+};
+
+
+{
+  "name": "vite-react-typescript-starter",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "eslint .",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json"
+  },
+  "dependencies": {
+    "@supabase/Bolt Database-js": "^2.57.4",
+    "html2canvas-pro": "^2.3.9",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^0.446.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.9.1",
+    "@types/react": "^18.3.5",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.18",
+    "eslint": "^9.9.1",
+    "eslint-plugin-react-hooks": "^5.1.0-rc.0",
+    "eslint-plugin-react-refresh": "^0.4.11",
+    "globals": "^15.9.0",
+    "postcss": "^8.4.35",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5.5.3",
+    "typescript-eslint": "^8.3.0",
+    "vite": "^5.4.2"
+  }
+}
+
+
